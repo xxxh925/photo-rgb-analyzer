@@ -1544,7 +1544,7 @@ function drawColorCard(entries) {
   context.textAlign = "start";
 }
 
-function downloadColorCard() {
+function saveCurrentColorCard() {
   const canvas = elements.colorCardCanvas;
   const link = document.createElement("a");
   const timestamp = new Date()
@@ -1556,15 +1556,14 @@ function downloadColorCard() {
   document.body.append(link);
   link.click();
   link.remove();
+  showToast("色卡 PNG 已导出");
 }
 
 function exportColorCard() {
   if (!state.colorCardEntries.length) {
     return;
   }
-
-  downloadColorCard();
-  showToast("色卡 PNG 已导出");
+  saveCurrentColorCard();
 }
 
 function deleteRecord(id) {
