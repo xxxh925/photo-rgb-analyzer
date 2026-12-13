@@ -195,6 +195,33 @@
         </table>
       </div>
     </section>
+
+    <section class="color-card-section" aria-labelledby="colorCardTitle">
+      <div class="section-heading simple">
+        <div>
+          <h2 id="colorCardTitle">色卡生成</h2>
+          <p>读取本地记录中的样品 RGB，生成色卡预览</p>
+        </div>
+      </div>
+
+      <div class="card-controls">
+        <label for="cardRgbMode">读取数值</label>
+        <select id="cardRgbMode">
+          <option value="raw">原始 RGB</option>
+          <option value="corrected">黑白校正 RGB</option>
+        </select>
+        <label class="card-download-option">
+          <input id="downloadColorCard" type="checkbox">
+          <span>生成后同时下载 PNG</span>
+        </label>
+        <button id="generateColorCardButton" class="button primary" type="button" disabled>生成色卡</button>
+      </div>
+
+      <p id="colorCardStatus" class="card-status" aria-live="polite">保存 RGB 记录后即可生成</p>
+      <div id="colorCardPreview" class="color-card-preview" hidden>
+        <canvas id="colorCardCanvas" aria-label="样品 RGB 色卡预览"></canvas>
+      </div>
+    </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

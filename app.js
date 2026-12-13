@@ -47,6 +47,12 @@ const elements = {
   historyCount: document.getElementById("historyCount"),
   exportButton: document.getElementById("exportButton"),
   clearHistoryButton: document.getElementById("clearHistoryButton"),
+  cardRgbMode: document.getElementById("cardRgbMode"),
+  downloadColorCard: document.getElementById("downloadColorCard"),
+  generateColorCardButton: document.getElementById("generateColorCardButton"),
+  colorCardStatus: document.getElementById("colorCardStatus"),
+  colorCardPreview: document.getElementById("colorCardPreview"),
+  colorCardCanvas: document.getElementById("colorCardCanvas"),
   toast: document.getElementById("toast")
 };
 
@@ -77,6 +83,7 @@ const state = {
   dragStart: null,
   autoDetectPending: false,
   installPrompt: null,
+  colorCardEntries: [],
   records: loadJson(HISTORY_KEY, [])
 };
 
@@ -1384,6 +1391,11 @@ function renderHistory() {
   elements.historyCount.textContent = `${state.records.length}条数据`;
   elements.exportButton.disabled = !hasRecords;
   elements.clearHistoryButton.disabled = !hasRecords;
+  elements.generateColorCardButton.disabled = colorCardEntries().length === 0;
+
+  if (!elements.colorCardPreview.hidden) {
+    refreshColorCardPreview();
+  }
 
   if (!hasRecords) {
     const row = document.createElement("tr");
@@ -1423,6 +1435,147 @@ function renderHistory() {
     actionCell.append(deleteButton);
     row.append(actionCell);
     elements.historyBody.append(row);
+  }
+}
+
+function validRgb(rgb) {
+  return rgb && [rgb.r, rgb.g, rgb.b].every((channel) =>
+    Number.isFinite(Number(channel)) && Number(channel) >= 0 && Number(channel) <= 255
+  );
+}
+
+function colorCardEntries() {
+  const field = elements.cardRgbMode.value;
+  return state.records
+    .map((record) => ({
+      record,
+      rgb: record[field]
+    }))
+    .filter((entry) => validRgb(entry.rgb));
+}
+
+function refreshColorCardPreview() {
+  const entries = colorCardEntries();
+  state.colorCardEntries = entries;
+
+  if (!entries.length) {
+    elements.colorCardPreview.hidden = true;
+    elements.colorCardStatus.textContent = state.records.length
+      ? "当前选择没有可用的 RGB 记录"
+      : "保存 RGB 记录后即可生成";
+    return entries;
+  }
+
+  elements.colorCardPreview.hidden = false;
+  drawColorCard(entries);
+  elements.colorCardStatus.textContent = `已读取 ${entries.length} 条样品记录`;
+  return entries;
+}
+
+function fittedCanvasText(context, text, maxWidth) {
+  let value = String(text || "");
+  while (value && context.measureText(`${value}…`).width > maxWidth) {
+    value = value.slice(0, -1);
+  }
+  return value === text ? value : `${value}…`;
+}
+
+function drawColorCard(entries) {
+  const canvas = elements.colorCardCanvas;
+  const previewWidth = elements.colorCardPreview.clientWidth || 1180;
+  const width = Math.max(320, Math.min(1180, previewWidth));
+  const columns = width >= 900 ? 6 : width >= 560 ? 4 : 3;
+  const margin = width < 560 ? 14 : 24;
+  const headerHeight = width < 560 ? 82 : 96;
+  const rowHeight = width < 560 ? 130 : 156;
+  const rows = Math.ceil(entries.length / columns);
+  const height = headerHeight + rows * rowHeight + margin;
+  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * pixelRatio);
+  canvas.height = Math.round(height * pixelRatio);
+  canvas.style.width = "100%";
+  canvas.style.height = "auto";
+
+  const context = canvas.getContext("2d");
+  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, width, height);
+
+  context.fillStyle = "#1f2723";
+  context.font = `600 ${width < 560 ? 18 : 22}px "Microsoft YaHei", sans-serif`;
+  context.fillText("膜色 RGB 色卡", margin, width < 560 ? 30 : 36);
+  context.fillStyle = "#68736d";
+  context.font = `${width < 560 ? 11 : 13}px "Microsoft YaHei", sans-serif`;
+  const sourceLabel = elements.cardRgbMode.value === "raw" ? "原始 RGB" : "黑白校正 RGB";
+  context.fillText(`${sourceLabel} · ${entries.length} 个样品`, margin, width < 560 ? 54 : 62);
+
+  const cellWidth = (width - margin * 2) / columns;
+  const swatchSize = Math.min(width < 560 ? 66 : 96, cellWidth * 0.56);
+  const captionSize = width < 560 ? 10 : 12;
+  const mutedSize = width < 560 ? 9 : 11;
+
+  entries.forEach(({ record, rgb }, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    const centerX = margin + cellWidth * (column + 0.5);
+    const centerY = headerHeight + row * rowHeight + swatchSize / 2 + 4;
+    const red = Math.round(Number(rgb.r));
+    const green = Math.round(Number(rgb.g));
+    const blue = Math.round(Number(rgb.b));
+
+    context.beginPath();
+    context.arc(centerX, centerY, swatchSize / 2, 0, Math.PI * 2);
+    context.fillStyle = `rgb(${red} ${green} ${blue})`;
+    context.fill();
+
+    const rgbLabel = `RGB(${red}, ${green}, ${blue})`;
+    context.fillStyle = "#1f2723";
+    context.font = `500 ${captionSize}px "Microsoft YaHei", sans-serif`;
+    context.textAlign = "center";
+    context.fillText(rgbLabel, centerX, centerY + swatchSize / 2 + 17, cellWidth - 8);
+
+    const detail = record.notes || record.localTime || `样品 ${index + 1}`;
+    context.fillStyle = "#68736d";
+    context.font = `${mutedSize}px "Microsoft YaHei", sans-serif`;
+    context.fillText(
+      fittedCanvasText(context, detail, cellWidth - 10),
+      centerX,
+      centerY + swatchSize / 2 + 34,
+      cellWidth - 10
+    );
+  });
+
+  context.textAlign = "start";
+}
+
+function downloadColorCard() {
+  const canvas = elements.colorCardCanvas;
+  const link = document.createElement("a");
+  const timestamp = new Date()
+    .toISOString()
+    .slice(0, 16)
+    .replaceAll(/[-:T]/g, "");
+  link.download = `膜色RGB色卡_${timestamp}.png`;
+  link.href = canvas.toDataURL("image/png");
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+function generateColorCard() {
+  const entries = refreshColorCardPreview();
+  if (!entries.length) {
+    showToast(elements.cardRgbMode.value === "corrected"
+      ? "没有可用的黑白校正 RGB 记录"
+      : "没有可用的原始 RGB 记录");
+    return;
+  }
+
+  if (elements.downloadColorCard.checked) {
+    downloadColorCard();
+    showToast("色卡已生成，并已下载 PNG");
+  } else {
+    showToast("色卡已生成，可在下方预览");
   }
 }
 
@@ -1605,9 +1758,21 @@ elements.canvas.addEventListener("pointercancel", cancelRoiDrag);
 elements.experimentForm.addEventListener("submit", saveRecord);
 elements.exportButton.addEventListener("click", exportCsv);
 elements.clearHistoryButton.addEventListener("click", clearHistory);
+elements.generateColorCardButton.addEventListener("click", generateColorCard);
+elements.cardRgbMode.addEventListener("change", () => {
+  elements.generateColorCardButton.disabled = colorCardEntries().length === 0;
+  if (!elements.colorCardPreview.hidden) {
+    refreshColorCardPreview();
+  }
+});
 elements.installButton.addEventListener("click", installApp);
 window.addEventListener("beforeinstallprompt", handleInstallPrompt);
-window.addEventListener("resize", drawCanvas);
+window.addEventListener("resize", () => {
+  drawCanvas();
+  if (state.colorCardEntries.length && !elements.colorCardPreview.hidden) {
+    drawColorCard(state.colorCardEntries);
+  }
+});
 
 loadSettings();
 renderHistory();

@@ -504,6 +504,64 @@ summary:focus-visible {
   contain: inline-size;
 }
 
+.card-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-top: 18px;
+}
+
+.card-controls > label:first-child {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.card-controls select {
+  min-width: 170px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+
+.card-download-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.card-download-option input {
+  width: 18px;
+  min-height: 18px;
+  accent-color: var(--accent);
+}
+
+.card-status {
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.color-card-preview {
+  width: 100%;
+  padding: 10px;
+  overflow: auto;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.color-card-preview canvas {
+  display: block;
+  max-width: 100%;
+}
+
 table {
   width: 100%;
   border-collapse: collapse;
