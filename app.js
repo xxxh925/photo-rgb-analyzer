@@ -48,8 +48,7 @@ const elements = {
   exportButton: document.getElementById("exportButton"),
   clearHistoryButton: document.getElementById("clearHistoryButton"),
   cardRgbMode: document.getElementById("cardRgbMode"),
-  downloadColorCard: document.getElementById("downloadColorCard"),
-  generateColorCardButton: document.getElementById("generateColorCardButton"),
+  exportColorCardButton: document.getElementById("exportColorCardButton"),
   colorCardStatus: document.getElementById("colorCardStatus"),
   colorCardPreview: document.getElementById("colorCardPreview"),
   colorCardCanvas: document.getElementById("colorCardCanvas"),
@@ -1391,11 +1390,8 @@ function renderHistory() {
   elements.historyCount.textContent = `${state.records.length}条数据`;
   elements.exportButton.disabled = !hasRecords;
   elements.clearHistoryButton.disabled = !hasRecords;
-  elements.generateColorCardButton.disabled = colorCardEntries().length === 0;
-
-  if (!elements.colorCardPreview.hidden) {
-    refreshColorCardPreview();
-  }
+  elements.exportColorCardButton.disabled = colorCardEntries().length === 0;
+  refreshColorCardPreview();
 
   if (!hasRecords) {
     const row = document.createElement("tr");
@@ -1462,13 +1458,13 @@ function refreshColorCardPreview() {
     elements.colorCardPreview.hidden = true;
     elements.colorCardStatus.textContent = state.records.length
       ? "当前选择没有可用的 RGB 记录"
-      : "保存 RGB 记录后即可生成";
+      : "保存 RGB 记录后会自动生成色卡";
     return entries;
   }
 
   elements.colorCardPreview.hidden = false;
   drawColorCard(entries);
-  elements.colorCardStatus.textContent = `已读取 ${entries.length} 条样品记录`;
+  elements.colorCardStatus.textContent = `已自动生成，读取 ${entries.length} 条样品记录`;
   return entries;
 }
 
@@ -1562,21 +1558,13 @@ function downloadColorCard() {
   link.remove();
 }
 
-function generateColorCard() {
-  const entries = refreshColorCardPreview();
-  if (!entries.length) {
-    showToast(elements.cardRgbMode.value === "corrected"
-      ? "没有可用的黑白校正 RGB 记录"
-      : "没有可用的原始 RGB 记录");
+function exportColorCard() {
+  if (!state.colorCardEntries.length) {
     return;
   }
 
-  if (elements.downloadColorCard.checked) {
-    downloadColorCard();
-    showToast("色卡已生成，并已下载 PNG");
-  } else {
-    showToast("色卡已生成，可在下方预览");
-  }
+  downloadColorCard();
+  showToast("色卡 PNG 已导出");
 }
 
 function deleteRecord(id) {
@@ -1758,12 +1746,10 @@ elements.canvas.addEventListener("pointercancel", cancelRoiDrag);
 elements.experimentForm.addEventListener("submit", saveRecord);
 elements.exportButton.addEventListener("click", exportCsv);
 elements.clearHistoryButton.addEventListener("click", clearHistory);
-elements.generateColorCardButton.addEventListener("click", generateColorCard);
+elements.exportColorCardButton.addEventListener("click", exportColorCard);
 elements.cardRgbMode.addEventListener("change", () => {
-  elements.generateColorCardButton.disabled = colorCardEntries().length === 0;
-  if (!elements.colorCardPreview.hidden) {
-    refreshColorCardPreview();
-  }
+  elements.exportColorCardButton.disabled = colorCardEntries().length === 0;
+  refreshColorCardPreview();
 });
 elements.installButton.addEventListener("click", installApp);
 window.addEventListener("beforeinstallprompt", handleInstallPrompt);
