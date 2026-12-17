@@ -213,9 +213,9 @@
         <button id="exportColorCardButton" class="button primary" type="button" disabled>导出 PNG</button>
       </div>
 
-      <p id="colorCardStatus" class="card-status" aria-live="polite">有记录后自动生成，可选择导出 PNG</p>
+      <p id="colorCardStatus" class="card-status" aria-live="polite">有记录后自动生成正方形纯色色卡，每条记录单独导出一张 PNG</p>
       <div id="colorCardPreview" class="color-card-preview" hidden>
-        <canvas id="colorCardCanvas" aria-label="样品 RGB 色卡预览"></canvas>
+        <div id="colorCardGrid" class="color-card-grid" role="list" aria-label="样品 RGB 色卡预览"></div>
       </div>
     </section>
   </main>

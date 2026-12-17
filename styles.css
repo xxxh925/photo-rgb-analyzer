@@ -535,15 +535,22 @@ summary:focus-visible {
 .color-card-preview {
   width: 100%;
   padding: 10px;
-  overflow: auto;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
 }
 
-.color-card-preview canvas {
-  display: block;
-  max-width: 100%;
+.color-card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 10px;
+}
+
+.color-card-swatch {
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+  border-radius: 3px;
 }
 
 table {

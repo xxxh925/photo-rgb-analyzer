@@ -51,7 +51,7 @@ const elements = {
   exportColorCardButton: document.getElementById("exportColorCardButton"),
   colorCardStatus: document.getElementById("colorCardStatus"),
   colorCardPreview: document.getElementById("colorCardPreview"),
-  colorCardCanvas: document.getElementById("colorCardCanvas"),
+  colorCardGrid: document.getElementById("colorCardGrid"),
   toast: document.getElementById("toast")
 };
 
@@ -1463,107 +1463,71 @@ function refreshColorCardPreview() {
   }
 
   elements.colorCardPreview.hidden = false;
-  drawColorCard(entries);
-  elements.colorCardStatus.textContent = `已自动生成，读取 ${entries.length} 条样品记录`;
+  renderColorCardPreview(entries);
+  elements.colorCardStatus.textContent = `已自动生成 ${entries.length} 张正方形纯色色卡`;
   return entries;
 }
 
-function fittedCanvasText(context, text, maxWidth) {
-  let value = String(text || "");
-  while (value && context.measureText(`${value}…`).width > maxWidth) {
-    value = value.slice(0, -1);
-  }
-  return value === text ? value : `${value}…`;
-}
-
-function drawColorCard(entries) {
-  const canvas = elements.colorCardCanvas;
-  const previewWidth = elements.colorCardPreview.clientWidth || 1180;
-  const width = Math.max(320, Math.min(1180, previewWidth));
-  const columns = width >= 900 ? 6 : width >= 560 ? 4 : 3;
-  const margin = width < 560 ? 14 : 24;
-  const headerHeight = width < 560 ? 82 : 96;
-  const rowHeight = width < 560 ? 130 : 156;
-  const rows = Math.ceil(entries.length / columns);
-  const height = headerHeight + rows * rowHeight + margin;
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
-  canvas.style.width = "100%";
-  canvas.style.height = "auto";
-
-  const context = canvas.getContext("2d");
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, width, height);
-
-  context.fillStyle = "#1f2723";
-  context.font = `600 ${width < 560 ? 18 : 22}px "Microsoft YaHei", sans-serif`;
-  context.fillText("膜色 RGB 色卡", margin, width < 560 ? 30 : 36);
-  context.fillStyle = "#68736d";
-  context.font = `${width < 560 ? 11 : 13}px "Microsoft YaHei", sans-serif`;
-  const sourceLabel = elements.cardRgbMode.value === "raw" ? "原始 RGB" : "黑白校正 RGB";
-  context.fillText(`${sourceLabel} · ${entries.length} 个样品`, margin, width < 560 ? 54 : 62);
-
-  const cellWidth = (width - margin * 2) / columns;
-  const swatchSize = Math.min(width < 560 ? 66 : 96, cellWidth * 0.56);
-  const captionSize = width < 560 ? 10 : 12;
-  const mutedSize = width < 560 ? 9 : 11;
+function renderColorCardPreview(entries) {
+  elements.colorCardGrid.replaceChildren();
 
   entries.forEach(({ record, rgb }, index) => {
-    const column = index % columns;
-    const row = Math.floor(index / columns);
-    const centerX = margin + cellWidth * (column + 0.5);
-    const centerY = headerHeight + row * rowHeight + swatchSize / 2 + 4;
+    const swatch = document.createElement("div");
     const red = Math.round(Number(rgb.r));
     const green = Math.round(Number(rgb.g));
     const blue = Math.round(Number(rgb.b));
 
-    context.beginPath();
-    context.arc(centerX, centerY, swatchSize / 2, 0, Math.PI * 2);
-    context.fillStyle = `rgb(${red} ${green} ${blue})`;
-    context.fill();
-
-    const rgbLabel = `RGB(${red}, ${green}, ${blue})`;
-    context.fillStyle = "#1f2723";
-    context.font = `500 ${captionSize}px "Microsoft YaHei", sans-serif`;
-    context.textAlign = "center";
-    context.fillText(rgbLabel, centerX, centerY + swatchSize / 2 + 17, cellWidth - 8);
-
-    const detail = record.notes || record.localTime || `样品 ${index + 1}`;
-    context.fillStyle = "#68736d";
-    context.font = `${mutedSize}px "Microsoft YaHei", sans-serif`;
-    context.fillText(
-      fittedCanvasText(context, detail, cellWidth - 10),
-      centerX,
-      centerY + swatchSize / 2 + 34,
-      cellWidth - 10
+    swatch.className = "color-card-swatch";
+    swatch.setAttribute("role", "listitem");
+    swatch.style.backgroundColor = `rgb(${red} ${green} ${blue})`;
+    swatch.setAttribute(
+      "aria-label",
+      `样品 ${index + 1}，RGB(${red}, ${green}, ${blue})`
     );
+    swatch.title = record.localTime || `样品 ${index + 1}`;
+    elements.colorCardGrid.append(swatch);
   });
-
-  context.textAlign = "start";
 }
 
-function saveCurrentColorCard() {
-  const canvas = elements.colorCardCanvas;
-  const link = document.createElement("a");
-  const timestamp = new Date()
-    .toISOString()
-    .slice(0, 16)
-    .replaceAll(/[-:T]/g, "");
-  link.download = `膜色RGB色卡_${timestamp}.png`;
-  link.href = canvas.toDataURL("image/png");
-  document.body.append(link);
-  link.click();
-  link.remove();
-  showToast("色卡 PNG 已导出");
+function buildColorCardCanvas(rgb) {
+  const canvas = document.createElement("canvas");
+  const side = 1024;
+  canvas.width = side;
+  canvas.height = side;
+
+  const context = canvas.getContext("2d");
+  context.fillStyle = `rgb(${Math.round(Number(rgb.r))} ${Math.round(Number(rgb.g))} ${Math.round(Number(rgb.b))})`;
+  context.fillRect(0, 0, side, side);
+  return canvas;
+}
+
+function colorCardFilename(entry, index) {
+  const sourceLabel = elements.cardRgbMode.value === "raw" ? "原始" : "校正";
+  const recordId = String(entry.record.id || Date.now()).replace(/[^0-9]/g, "");
+  const uniqueSuffix = recordId.slice(0, 14) || String(index + 1).padStart(3, "0");
+  const number = String(index + 1).padStart(3, "0");
+  return `膜色_色卡_${sourceLabel}_${number}_${uniqueSuffix}.png`;
 }
 
 function exportColorCard() {
-  if (!state.colorCardEntries.length) {
+  const entries = colorCardEntries();
+  if (!entries.length) {
     return;
   }
-  saveCurrentColorCard();
+
+  entries.forEach((entry, index) => {
+    const link = document.createElement("a");
+    link.download = colorCardFilename(entry, index);
+    link.href = buildColorCardCanvas(entry.rgb).toDataURL("image/png");
+    document.body.append(link);
+    link.click();
+    link.remove();
+  });
+
+  const downloadNote = entries.length > 1
+    ? "，如浏览器询问请允许多个文件下载"
+    : "";
+  showToast(`已导出 ${entries.length} 张独立 PNG${downloadNote}`);
 }
 
 function deleteRecord(id) {
@@ -1754,9 +1718,6 @@ elements.installButton.addEventListener("click", installApp);
 window.addEventListener("beforeinstallprompt", handleInstallPrompt);
 window.addEventListener("resize", () => {
   drawCanvas();
-  if (state.colorCardEntries.length && !elements.colorCardPreview.hidden) {
-    drawColorCard(state.colorCardEntries);
-  }
 });
 
 loadSettings();

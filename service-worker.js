@@ -1,4 +1,4 @@
-const CACHE_NAME = "film-rgb-v7";
+const CACHE_NAME = "film-rgb-v8";
 const APP_FILES = [
   "./",
   "./index.html",
