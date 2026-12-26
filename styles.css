@@ -333,6 +333,23 @@ summary:focus-visible {
   font-weight: 600;
 }
 
+.calibration-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.segment:disabled {
+  color: var(--muted);
+  background: var(--surface-soft);
+  cursor: default;
+}
+
 .results-column {
   display: grid;
   gap: 12px;

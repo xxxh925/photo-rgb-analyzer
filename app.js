@@ -13,6 +13,8 @@ const elements = {
   emptyState: document.getElementById("emptyState"),
   resetRoiButton: document.getElementById("resetRoiButton"),
   clearRoiButton: document.getElementById("clearRoiButton"),
+  batchCalibrationStatus: document.getElementById("batchCalibrationStatus"),
+  resetCalibrationButton: document.getElementById("resetCalibrationButton"),
   autoDetectSampleButton: document.getElementById("autoDetectSampleButton"),
   roiModeButtons: [...document.querySelectorAll("[data-roi-mode]")],
   roiShapeButtons: [...document.querySelectorAll("[data-roi-shape]")],
@@ -78,6 +80,7 @@ const state = {
     white: null,
     dark: null
   },
+  batchCalibration: null,
   dragging: false,
   dragStart: null,
   autoDetectPending: false,
@@ -87,6 +90,7 @@ const state = {
 };
 
 let toastTimer = null;
+let imageRequest = 0;
 
 function loadJson(key, fallback) {
   try {
@@ -572,22 +576,21 @@ function setRgbDisplay(rgb, valueElements, textElement, swatchElement) {
   swatchElement.style.background = `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
 }
 
-function correctedRgb(sample, white, dark) {
-  if (!sample || !white) {
-    return null;
-  }
+function isValidCalibration(white, dark) {
+  return !!white && ["r", "g", "b"].every(
+    (channel) => white[channel] - (dark?.[channel] ?? 0) > 2
+  );
+}
 
-  const black = dark || { r: 0, g: 0, b: 0 };
+function correctedRgb(sample, white, dark) {
   const output = {};
 
   for (const channel of ["r", "g", "b"]) {
-    const span = white[channel] - black[channel];
-    if (span <= 2) {
-      return null;
-    }
+    const black = dark?.[channel] ?? 0;
+    const span = white[channel] - black;
 
     output[channel] = Math.round(clamp(
-      255 * (sample[channel] - black[channel]) / span,
+      255 * (sample[channel] - black) / span,
       0,
       255
     ));
@@ -660,13 +663,12 @@ function recalculateResults() {
   const sample = state.rois.sample
     ? meanRgb(state.rois.sample, state.roiShapes.sample)
     : null;
-  const white = state.rois.white
-    ? meanRgb(state.rois.white, state.roiShapes.white)
-    : null;
-  const dark = state.rois.dark
-    ? meanRgb(state.rois.dark, state.roiShapes.dark)
-    : null;
-  const corrected = correctedRgb(sample, white, dark);
+  const { white, dark } = state.batchCalibration ?? {
+    white: state.rois.white ? meanRgb(state.rois.white, state.roiShapes.white) : null,
+    dark: state.rois.dark ? meanRgb(state.rois.dark, state.roiShapes.dark) : null
+  };
+  const validCalibration = isValidCalibration(white, dark);
+  const corrected = sample && validCalibration ? correctedRgb(sample, white, dark) : null;
   const labSource = corrected ? "corrected" : sample ? "raw" : null;
   const lab = rgbToLab(corrected || sample);
 
@@ -697,7 +699,7 @@ function recalculateResults() {
 
   if (!white) {
     elements.correctionStatus.textContent = "需要白板区域";
-  } else if (!corrected) {
+  } else if (!validCalibration) {
     elements.correctionStatus.textContent = "白板与暗场差值无效";
   } else if (dark) {
     elements.correctionStatus.textContent = "已使用白板和暗场";
@@ -705,6 +707,15 @@ function recalculateResults() {
     elements.correctionStatus.textContent = "已使用白板，暗场按0";
   }
 
+  elements.batchCalibrationStatus.textContent = state.batchCalibration
+    ? "正在沿用本批校准参数。"
+    : validCalibration
+      ? "本批校准已设定，换照片后自动沿用。"
+      : "选取白板和暗场后，本批照片共用校准参数。";
+  elements.resetCalibrationButton.disabled = !white && !dark && !state.rois.white && !state.rois.dark;
+  elements.roiModeButtons.forEach((button) => {
+    button.disabled = !!state.batchCalibration && button.dataset.roiMode !== "sample";
+  });
   elements.saveRecordButton.disabled = !sample;
   elements.resetRoiButton.disabled = !state.imageLoaded;
   elements.clearRoiButton.disabled = !state.rois[state.activeMode];
@@ -712,7 +723,8 @@ function recalculateResults() {
 }
 
 function selectRoiMode(mode) {
-  if (!Object.prototype.hasOwnProperty.call(state.rois, mode)) {
+  if (!Object.prototype.hasOwnProperty.call(state.rois, mode) ||
+      (state.batchCalibration && mode !== "sample")) {
     return;
   }
 
@@ -916,6 +928,19 @@ function clearCurrentRoi() {
   setAutoDetectPending(false);
   state.rois[state.activeMode] = null;
   drawCanvas();
+  recalculateResults();
+}
+
+function resetBatchCalibration() {
+  state.batchCalibration = null;
+  state.rois.white = null;
+  state.rois.dark = null;
+  state.dragging = false;
+  state.dragStart = null;
+  selectRoiMode("white");
+  if (state.file) {
+    elements.imageStatus.textContent = state.file.name + " · 拖动选择白板区域";
+  }
   recalculateResults();
 }
 
@@ -1205,26 +1230,8 @@ function decodeImage(file) {
     const objectUrl = URL.createObjectURL(file);
 
     image.onload = () => {
-      const scale = Math.min(
-        1,
-        MAX_IMAGE_SIDE / Math.max(image.naturalWidth, image.naturalHeight)
-      );
-      const width = Math.max(1, Math.round(image.naturalWidth * scale));
-      const height = Math.max(1, Math.round(image.naturalHeight * scale));
-
-      sourceCanvas.width = width;
-      sourceCanvas.height = height;
-      elements.canvas.width = width;
-      elements.canvas.height = height;
-      sourceContext.clearRect(0, 0, width, height);
-      sourceContext.drawImage(image, 0, 0, width, height);
       URL.revokeObjectURL(objectUrl);
-      resolve({
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-        workingWidth: width,
-        workingHeight: height
-      });
+      resolve(image);
     };
 
     image.onerror = () => {
@@ -1249,20 +1256,38 @@ async function handleImageFile(file) {
 
   elements.imageStatus.textContent = "正在读取照片和拍摄参数…";
   elements.saveRecordButton.disabled = true;
+  const request = ++imageRequest;
 
   try {
-    const [imageInfo, exif] = await Promise.all([
+    const [image, exif] = await Promise.all([
       decodeImage(file),
       extractExif(file)
     ]);
+    if (request !== imageRequest) {
+      return;
+    }
+
+    const { white, dark } = state.results ?? {};
+    if (!state.batchCalibration && isValidCalibration(white, dark)) {
+      state.batchCalibration = { white, dark };
+    }
+
+    const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
+    const width = Math.max(1, Math.round(image.naturalWidth * scale));
+    const height = Math.max(1, Math.round(image.naturalHeight * scale));
+    sourceCanvas.width = elements.canvas.width = width;
+    sourceCanvas.height = elements.canvas.height = height;
+    sourceContext.drawImage(image, 0, 0, width, height);
 
     state.file = file;
     state.metadata = {
       ...exif,
-      width: imageInfo.width,
-      height: imageInfo.height
+      width: image.naturalWidth,
+      height: image.naturalHeight
     };
     state.imageLoaded = true;
+    state.dragging = false;
+    state.dragStart = null;
     state.rois = {
       sample: defaultRoi("sample"),
       white: null,
@@ -1270,16 +1295,22 @@ async function handleImageFile(file) {
     };
 
     elements.emptyState.hidden = true;
-    elements.imageStatus.textContent = `${file.name} · 拖动选择${state.activeMode === "sample" ? "样品" : state.activeMode === "white" ? "白板" : "暗场"}区域`;
+    elements.imageStatus.textContent = file.name + " · 拖动选择样品区域";
     renderMetadata();
-    drawCanvas();
+    selectRoiMode("sample");
     recalculateResults();
   } catch (error) {
+    if (request !== imageRequest) {
+      return;
+    }
     elements.imageStatus.textContent = "照片读取失败";
     showToast(error.message || "无法读取照片");
+    recalculateResults();
   } finally {
-    elements.cameraInput.value = "";
-    elements.galleryInput.value = "";
+    if (request === imageRequest) {
+      elements.cameraInput.value = "";
+      elements.galleryInput.value = "";
+    }
   }
 }
 
@@ -1702,6 +1733,7 @@ elements.roiShapeButtons.forEach((button) => {
 elements.autoDetectSampleButton.addEventListener("click", beginAutoDetect);
 elements.resetRoiButton.addEventListener("click", resetCurrentRoi);
 elements.clearRoiButton.addEventListener("click", clearCurrentRoi);
+elements.resetCalibrationButton.addEventListener("click", resetBatchCalibration);
 elements.canvas.addEventListener("pointerdown", startRoiDrag);
 elements.canvas.addEventListener("pointermove", moveRoiDrag);
 elements.canvas.addEventListener("pointerup", finishRoiDrag);
